@@ -224,7 +224,7 @@ let CONFIG = {
   particles: { count: 1500, dustCount: 2500, treeHeight: 24, treeRadius: 8 },
   snow: { count: 1500, range: 70, speed: 3.5, sizeBase: 0.12, sizeVar: 0.1 },
   camera: { z: 50 },
-  interaction: { rotationSpeed: 1.4, grabRadius: 0.25 }
+  interaction: { rotationSpeed: 1.4, grabRadius: 0.45 }
 };
 
 const STATE = { mode: 'TREE', focusTarget: null, focusType: 0, hand: { detected: false, x: 0, y: 0 }, rotation: { x: 0, y: 0 }, uiVisible: true, cameraVisible: true };
@@ -368,12 +368,16 @@ window.setMode = function (mode) {
 window.triggerPhotoGrab = () => {
   let cp = null, md = Infinity;
   STATE.focusType = Math.floor(Math.random() * 4);
+  // MediaPipe 的 y 轴向下，Three.js 投影 NDC 的 y 轴向上，抓取目标跟随手掌位置
+  const hx = STATE.hand.detected ? STATE.hand.x : 0;
+  const hy = STATE.hand.detected ? -STATE.hand.y : 0;
   particleSystem.filter(p => p.type === 'PHOTO').forEach(p => {
     p.mesh.updateMatrixWorld();
     const pos = new THREE.Vector3(); p.mesh.getWorldPosition(pos);
     const sp = pos.project(camera);
-    const d = Math.hypot(sp.x, sp.y);
-    if (sp.z < 1 && d < CONFIG.interaction.grabRadius) { if (d < md) { md = d; cp = p.mesh; } }
+    if (sp.z <= -1 || sp.z >= 1) return;
+    const d = Math.hypot(sp.x - hx, sp.y - hy);
+    if (d < CONFIG.interaction.grabRadius && d < md) { md = d; cp = p.mesh; }
   });
   if (cp) { setMode('FOCUS'); STATE.focusTarget = cp; } else { setMode('SCATTER'); }
 };
