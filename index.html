@@ -193,6 +193,7 @@ input[type="color"] { -webkit-appearance: none; border: none; width: 100%; heigh
     <button class="elegant-btn" onclick="openDeleteManager()">▣ 管理照片</button>
     <label class="elegant-btn" id="music-upload-label"> ♫ 背景音乐 <input type="file" id="music-input" accept=".mp3,audio/mpeg"> </label>
     <button class="elegant-btn" id="toggle-cam-btn" onclick="toggleCameraDisplay()">📷 隐藏画面</button>
+    <button class="elegant-btn" style="grid-column: span 2;" onclick="exportStandalone()">⬇ 导出独立 HTML（嵌入照片与音乐）</button>
   </div>
   <div id="gesture-hint">正在初始化系统...</div>
   <div id="webcam-wrapper"><canvas id="webcam-canvas" width="320" height="240"></canvas><div id="cam-status"></div></div>
@@ -630,6 +631,45 @@ window.openDeleteManager = async () => {
 window.confirmDelete = (id, el) => { deletePhotoFromDB(id); el.remove(); const p = particleSystem.find(pa => pa.photoId === id); if (p) { photoMeshGroup.remove(p.mesh); particleSystem.splice(particleSystem.indexOf(p), 1); } };
 window.clearAllPhotos = () => { if (confirm("确定要清空所有照片吗？")) { clearPhotosDB(); particleSystem.filter(p => p.type === 'PHOTO').forEach(p => photoMeshGroup.remove(p.mesh)); particleSystem = particleSystem.filter(p => p.type !== 'PHOTO'); window.openDeleteManager(); } };
 window.closeDeleteManager = () => { document.getElementById('delete-manager').classList.add('hidden'); };
+
+function blobToDataURL(blob) {
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
+}
+
+window.exportStandalone = async () => {
+  try {
+    const photos = await loadPhotosFromDB();
+    const musicBlob = await loadMusicFromDB();
+    const musicDataUrl = musicBlob ? await blobToDataURL(musicBlob) : null;
+    let text;
+    try { text = JSON.parse(localStorage.getItem('v16_text_config')); } catch (e) { text = null; }
+    if (!text) text = { fontKey: 'style1', line1: 'Merry', line2: 'Christmas', size: 100, color: '#fceea7' };
+
+    const payload = {
+      config: JSON.parse(JSON.stringify(CONFIG)),
+      text: text,
+      photos: photos || [],
+      music: musicDataUrl
+    };
+
+    const source = await fetch('./index.html', { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); });
+    const marker = 'const EXPORTED_DATA = null;';
+    if (!source.includes(marker)) throw new Error('未找到导出占位符');
+    const json = JSON.stringify(payload).replace(/</g, '\\u003c');
+    const exported = source.replace(marker, 'const EXPORTED_DATA = ' + json + ';');
+
+    const blob = new Blob([exported], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'christmas-tree-v17.6.5-standalone.html';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  } catch (e) {
+    console.error(e);
+    alert('导出失败：' + e.message + '\n请在 GitHub Pages 或本地服务器页面中使用导出功能。');
+  }
+};
 
 function animate() {
   requestAnimationFrame(animate);
