@@ -191,7 +191,7 @@ input[type="color"] { -webkit-appearance: none; border: none; width: 100%; heigh
     <div class="ui-title-main" style="font-size:12px; margin-bottom:5px;">资源管理</div>
     <label class="elegant-btn"> + 上传照片 <input type="file" id="file-input" multiple accept="image/*"> </label>
     <button class="elegant-btn" onclick="openDeleteManager()">▣ 管理照片</button>
-    <label class="elegant-btn" id="music-upload-label"> ♫ 背景音乐 <input type="file" id="music-input" accept=".mp3,audio/mpeg"> </label>
+    <label class="elegant-btn" id="music-upload-label"> ♫ 背景音乐 <input type="file" id="music-input" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.flac,.opus"> </label>
     <button class="elegant-btn" id="toggle-cam-btn" onclick="toggleCameraDisplay()">📷 隐藏画面</button>
     <button class="elegant-btn" style="grid-column: span 2;" onclick="exportStandalone()">⬇ 导出独立 HTML（嵌入照片与音乐）</button>
   </div>
@@ -275,7 +275,9 @@ function dataURLtoBlob(dataurl) {
 
 let scene, camera, renderer, composer, mainGroup, particleSystem = [], photoMeshGroup = new THREE.Group(), snowInstancedMesh, snowDummy = new THREE.Object3D(), snowData = [], clock = new THREE.Clock(), handLandmarker, videoElement, caneTexture, bgmAudio = new Audio();
 bgmAudio.loop = true;
+bgmAudio.preload = 'auto';
 let isMusicPlaying = false;
+let musicLoaded = false;
 
 async function init() {
   if (EXPORTED_DATA) {
@@ -296,6 +298,8 @@ async function init() {
     const ms = await loadMusicFromDB();
     if (ms) {
       bgmAudio.src = URL.createObjectURL(ms);
+      bgmAudio.volume = document.getElementById('slider-volume').value / 100;
+      musicLoaded = true;
       if (EXPORTED_DATA) { document.body.addEventListener('click', () => { if (!isMusicPlaying) toggleMusicPlay(); }, { once: true }); }
       updatePlayBtnUI(false);
     }
@@ -350,8 +354,19 @@ function applyTextConfig(k, l1, l2, s, c) {
   t1.style.fontSize = (0.48 * s) + "px"; t2.style.fontSize = (0.48 * s) + "px";
 }
 
-window.toggleMusicPlay = () => { if (!bgmAudio.src) return alert("请先上传音乐"); if (isMusicPlaying) { bgmAudio.pause(); isMusicPlaying = false; } else { bgmAudio.play(); isMusicPlaying = true; } updatePlayBtnUI(isMusicPlaying); };
-window.replayMusic = () => { if (!bgmAudio.src) return; bgmAudio.currentTime = 0; bgmAudio.play(); isMusicPlaying = true; updatePlayBtnUI(true); };
+window.toggleMusicPlay = () => {
+  if (!musicLoaded || !bgmAudio.src) return alert("请先上传音乐");
+  if (isMusicPlaying) { bgmAudio.pause(); isMusicPlaying = false; }
+  else {
+    bgmAudio.play().then(() => { isMusicPlaying = true; }).catch(() => { isMusicPlaying = false; alert("当前浏览器无法播放该音频格式，请换成 MP3 或 M4A"); });
+  }
+  updatePlayBtnUI(isMusicPlaying);
+};
+window.replayMusic = () => {
+  if (!musicLoaded || !bgmAudio.src) return;
+  bgmAudio.currentTime = 0;
+  bgmAudio.play().then(() => { isMusicPlaying = true; updatePlayBtnUI(true); }).catch(() => { isMusicPlaying = false; updatePlayBtnUI(false); });
+};
 window.updateVolume = (v) => { bgmAudio.volume = v / 100; };
 function updatePlayBtnUI(p) { document.getElementById('play-btn').innerText = p ? "⏸" : "⏯"; }
 window.updateRotationSpeed = (v) => { CONFIG.interaction.rotationSpeed = parseFloat(v); };
@@ -593,7 +608,20 @@ function setupEvents() {
   });
   document.getElementById('music-input').addEventListener('change', e => {
     const f = e.target.files[0];
-    if (f) { saveMusicToDB(f); bgmAudio.src = URL.createObjectURL(f); bgmAudio.play().then(() => { isMusicPlaying = true; updatePlayBtnUI(true); }).catch(console.error); }
+    if (!f) return;
+    saveMusicToDB(f);
+    const url = URL.createObjectURL(f);
+    if (bgmAudio.src) URL.revokeObjectURL(bgmAudio.src);
+    bgmAudio.src = url;
+    bgmAudio.volume = document.getElementById('slider-volume').value / 100;
+    musicLoaded = true;
+    const hint = document.getElementById('gesture-hint');
+    bgmAudio.play().then(() => { isMusicPlaying = true; updatePlayBtnUI(true); })
+      .catch(() => {
+        isMusicPlaying = false;
+        updatePlayBtnUI(false);
+        if (hint) hint.innerText = '音乐已加载；浏览器限制自动播放，点击 ⏯ 播放';
+      });
   });
 
   window.addEventListener('keydown', (e) => {
